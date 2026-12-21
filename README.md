@@ -1,86 +1,93 @@
+<div align="center">
+
 # CallGuard
 
-**Catch a phone scam during the call, not after it.**
+**Spot scam warning signs in an English phone transcript, one caller turn at a time.**
 
-Many scam detectors judge a finished transcript, when the money may already be gone. CallGuard reads a call turn by
-turn and gives a risk score after everything the caller says. It is a LoRA adapter for
-[Qwen3.5-2B](https://huggingface.co/Qwen/Qwen3.5-2B), built for the Adaptive Intelligence Challenge and trained with
-Adaption's AutoScientist.
+[![Hugging Face](https://img.shields.io/badge/Hugging_Face-CallGuard-FFD21E?logo=huggingface&logoColor=black)](https://huggingface.co/Ankitkumar1141/CallGuard)
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue)](LICENSE)
 
-## The idea: scam twins
+[Run the demo](#run-the-demo) · [See results](#evaluation-results) · [Explore the data](docs/DATASET_CARD.md) · [Reproduce the results](#training-and-evaluation)
 
-A simple word-count model scores almost perfectly on the public synthetic calls we used, because it recognises the
-*topic*. Give it a real and a fake bank fraud alert that open the same way, and its performance drops sharply.
+</div>
 
-Scam twins are pairs of calls on the same topic where only the caller's behaviour differs. They make the model learn what
-scammers **do**: ask for a code, a payment, screen access or secrecy.
+Two callers report the same suspicious card payment. Their next requests reveal the difference.
 
-## Results
+> “You will receive a six digit cancellation code now. Read it to me so I can reverse the transaction.”<br>
+> “If you want to check this call, ring the number printed on the back of your old card and quote the case.”
 
-| Test | Original Qwen3.5-2B | CallGuard |
-|---|---|---|
-| Real YouTube scam calls caught | 11 of 20 | **18 of 20** |
-| Held-out calls: scams caught | 135 of 152 | **152 of 152** |
-| Held-out calls: genuine calls wrongly flagged | 7 of 196 | **2 of 196** |
-| Unseen source: scams caught | 58 of 62 | **62 of 62** |
-| Unseen source: genuine calls wrongly flagged | **24 of 400** | 95 of 400 |
-| Scam twins: caught / wrongly flagged | **11 of 11 / 4 of 11** | 10 of 11 / 7 of 11 |
-| Harder twins: caught / wrongly flagged | 10 of 12 / **1 of 12** | **11 of 12** / 2 of 12 |
+The first caller asks for a code. The second gives you a way to verify the call independently. We call these [paired examples](data/twins_test.txt) **scam twins**. They test whether the model can distinguish two calls about the same topic by what the caller does.
 
-**The trade-off:** training made the model catch more scams and warn sooner, but it raises more false alarms on unfamiliar
-genuine calls. In the unseen source, 94 of its 95 false alarms are wrong-number calls. On the small scam-twin tests it
-separates scam from genuine calls less well than the original model, even at equal false-alarm rates.
-
-We trained twice. The first run barely changed the model. The second, stronger run was chosen by a rule that uses validation
-data only (`src/select_run.py`). Full tables are in [results/REPORT.md](results/REPORT.md), and the comparison at equal
-false-alarm rates is in [results/OPERATING_POINTS.md](results/OPERATING_POINTS.md).
-
-Model: [Ankitkumar1141/CallGuard](https://huggingface.co/Ankitkumar1141/CallGuard)
-
-## Setup
-
-```bash
-git clone https://github.com/Ankitkumar1141/CallGuard
-cd CallGuard
-pip install -r requirements.txt
-```
-
-A GPU with 6 GB of memory is enough for evaluation with `--batch-size 4`. On an RTX 4050 laptop GPU, one risk score takes
-about 95 ms (median of 40). Run every command from the repository folder.
-
-## Evaluate
-
-First [prepare the datasets](#prepare-the-datasets) from the four public CSV files. You can skip model training for evaluation.
-
-```bash
-python src/baseline_tfidf.py
-python src/eval_llm.py --name base_qwen3.5_2b --batch-size 4
-python src/eval_llm.py --name callguard_2b_run2 --adapter Ankitkumar1141/CallGuard --batch-size 4
-python src/report.py
-```
-
-Scores are saved after each test set, so an interrupted evaluation resumes. Delete `results/*_scores.json` to start again.
+CallGuard uses a LoRA adapter trained with Adaption AutoScientist on [Qwen3.5-2B](https://huggingface.co/Qwen/Qwen3.5-2B). After each caller turn, it reads the transcript so far, updates the risk score and explains any warning signs. The demo works with text only.
 
 ## Run the demo
 
-Use the `threshold` value from `results/callguard_2b_run2.json`.
+Install the dependencies in a Python environment. The first run downloads the base model and adapter. The app uses a CUDA GPU when available and falls back to CPU.
 
-```bash
-# Linux and macOS
-CALLGUARD_ADAPTER=Ankitkumar1141/CallGuard CALLGUARD_THRESHOLD=0.851953850818634 python app.py
+```sh
+git clone https://github.com/Ankitkumar1141/CallGuard
+cd CallGuard
+python -m pip install -r requirements.txt
 ```
+
+Start the app with the [CallGuard adapter](https://huggingface.co/Ankitkumar1141/CallGuard) and its [validation threshold](results/callguard_2b_run2.json).
+
+**Windows PowerShell**
 
 ```powershell
-# Windows PowerShell
-$env:CALLGUARD_ADAPTER="Ankitkumar1141/CallGuard"; $env:CALLGUARD_THRESHOLD="0.851953850818634"; python app.py
+$env:CALLGUARD_ADAPTER = "Ankitkumar1141/CallGuard"
+$env:CALLGUARD_THRESHOLD = "0.851953850818634"
+python app.py
 ```
 
-## Prepare the datasets
+**Linux and macOS**
 
-The prepared training file is `data/callguard_train.jsonl`. To rebuild it from the original downloads:
+```sh
+export CALLGUARD_ADAPTER=Ankitkumar1141/CallGuard
+export CALLGUARD_THRESHOLD=0.851953850818634
+python app.py
+```
 
-```bash
-python src/build_dataset.py --raw RAW_FOLDER --out data
+Open the local Gradio URL, choose **Bank Fraud Alert - Scam** and click **Play call**. Repeat with **Bank Fraud Alert - Genuine**. Compare the risk scores when the callers explain what to do next.
+
+Use fictional transcripts and leave out personal details, passwords and one-time codes. **Review every warning.** CallGuard can miss scams and flag genuine calls.
+
+## Evaluation results
+
+**CallGuard caught 18 of 20 real scam calls**, up from 11 for the base model. On a new synthetic source, it caught all 62 scams but also flagged 95 of 400 genuine calls.
+
+| Test set | Qwen scams caught | CallGuard scams caught | Qwen false alarms | CallGuard false alarms |
+|---|---:|---:|---:|---:|
+| Real YouTube calls | 11/20 | 18/20 | — | — |
+| Held-out calls from training sources | 135/152 | 152/152 | 7/196 | 2/196 |
+| New synthetic source | 58/62 | 62/62 | 24/400 | 95/400 |
+| Scam twins | 11/11 | 10/11 | 4/11 | 7/11 |
+| Harder scam twins | 10/12 | 11/12 | 1/12 | 2/12 |
+
+A call counts as flagged if any caller turn reaches the alarm threshold. We chose each model’s threshold to flag at most 5% of genuine validation calls. All 20 real calls were scams, so **the real-world false alarm rate is unknown**.
+
+[Full results](results/REPORT.md) · [Comparison at matched false alarm rates](results/OPERATING_POINTS.md) · [Model selection](results/selection.json)
+
+## Training and evaluation
+
+We trained two adapters for the Adaptive Intelligence Challenge and selected the second using validation scores. You can evaluate the released adapter without training a model.
+
+<details>
+<summary><strong>Prepare the datasets</strong></summary>
+
+Download the four CSV files linked in the [dataset card](docs/DATASET_CARD.md#sources). Save them in a new `raw/` folder using these names.
+
+| Dataset | File |
+|---|---|
+| scam-dialogue | `a.csv` |
+| multi-agent-scam-conversation | `b.csv` |
+| single-agent-scam-conversations | `c.csv` |
+| youtube-scam-conversations | `yt.csv` |
+
+Run these commands from the project root to build the splits and check for overlap.
+
+```sh
+python src/build_dataset.py --raw raw --out data
 python src/build_twins.py data/twins_test.txt data/test_twins.jsonl
 python src/build_twins.py data/twins_test_extra.txt data/test_twins_extra.jsonl
 python src/make_train_twins.py
@@ -88,52 +95,57 @@ python src/merge_training.py
 python src/check_overlap.py
 ```
 
-`RAW_FOLDER` holds the four public CSV files, named `a.csv` (scam-dialogue), `b.csv` (multi-agent), `c.csv` (single-agent)
-and `yt.csv` (YouTube). Links are in the [dataset card](docs/DATASET_CARD.md).
+</details>
 
-## Train it yourself
+<details>
+<summary><strong>Evaluate the baselines and CallGuard</strong></summary>
 
-Training uses Adaption credits. Set `ADAPTION_API_KEY`, then:
+Prepare the datasets first. These commands update the metrics and report in `results/`.
 
-```bash
-python src/launch_training.py start --spend   # starts one run and refuses to start a second
-python src/launch_training.py fetch           # waits, then downloads the weights
+```sh
+python src/baseline_tfidf.py
+python src/eval_llm.py --name base_qwen3.5_2b --batch-size 4
+python src/eval_llm.py --name callguard_2b_run2 --adapter Ankitkumar1141/CallGuard --batch-size 4
+python src/report.py
+```
+
+Evaluation resumes from saved scores. Clear the corresponding `results/*_scores.json` files before rerunning with different weights or data.
+
+</details>
+
+<details>
+<summary><strong>Train and verify the adapters</strong></summary>
+
+Prepare the datasets and set `ADAPTION_API_KEY` in your environment. **Each start command spends Adaption credits.** The first run uploads `data/callguard_train.jsonl`. Keep its local run record so the second run can reuse the upload.
+
+```sh
+python src/launch_training.py start --spend
+python src/launch_training.py fetch
 python src/convert_adapter.py checkpoints/callguard checkpoints/callguard_text
 python src/check_adapter.py checkpoints/callguard_text
 ```
 
-These commands reproduce run 1. For the released run 2, add `--run 2` to both `launch_training.py` commands and use the
-folders `checkpoints/callguard_run2` and `checkpoints/callguard_run2_text`.
+To repeat the second run with the selected settings, run the following commands. Conversion maps the trained layers to the text model. The final check verifies that the adapter is active.
 
-The last two steps matter. AutoScientist names the layers for the image-and-text model, and loading them into the
-text-only model leaves every trained layer at zero with only a warning. `check_adapter.py` fails if that happens.
+```sh
+python src/launch_training.py start --run 2 --spend
+python src/launch_training.py fetch --run 2
+python src/convert_adapter.py checkpoints/callguard_run2 checkpoints/callguard_run2_text
+python src/check_adapter.py checkpoints/callguard_run2_text
+```
 
-## How it works
+</details>
 
-1. After each caller turn, the model receives the conversation so far.
-2. Risk is the probability of the verdict `SCAM` against `SAFE`, read from one forward pass.
-3. An alarm is raised when risk passes a threshold chosen on validation calls, where at most 5% of genuine calls may
-   raise an alarm.
-4. The model then completes its answer with the tactics it noticed and what to do next.
+<details>
+<summary><strong>Run the data and metrics tests</strong></summary>
 
-## Project layout
+```sh
+python -m pip install pytest
+python -m pytest tests
+```
 
-| Path | Contents |
-|---|---|
-| `src/build_dataset.py`, `make_train_twins.py`, `ingest_invented.py`, `merge_training.py` | Building and checking the data |
-| `src/eval_llm.py`, `baseline_tfidf.py`, `metrics.py`, `report.py` | Evaluation |
-| `src/adaption_pipeline.py`, `launch_training.py` | Adaptive Data and AutoScientist |
-| `app.py` | Gradio demo |
-| `src/publish_hf.py` | Hugging Face release preparation |
-| `tests/` | Tests for data handling and metrics (`pip install pytest`, then `python -m pytest tests`) |
+</details>
 
-## Limits
+## License
 
-- It can miss scams and flag genuine callers. Don't use it as your only protection.
-- Training calls are synthetic or written with AI help. The only real test calls are 20 YouTube transcripts, all scams.
-- The two scam-twin tests have 22 and 24 calls, so one call changes a rate by 8 to 9 points.
-- It works on English text. Turning live audio into text is not included.
-
-## Licence
-
-Apache-2.0. The base model and the public datasets are also listed as Apache-2.0 by their publishers.
+CallGuard is available under the [Apache 2.0 License](LICENSE). See the [dataset card](docs/DATASET_CARD.md#sources) for source licenses.
