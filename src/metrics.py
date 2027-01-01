@@ -4,7 +4,7 @@ from sklearn.metrics import f1_score, roc_auc_score
 
 def evaluate(rows, scores, threshold):
     calls = collections.defaultdict(list)
-    for r, s in zip(rows, scores):
+    for r, s in zip(rows, scores, strict=True):
         calls[r["call_id"]].append((r["turn"], float(s), r["label"], r["total_turns"]))
     calls = [sorted(v) for v in calls.values()]
     y = [c[0][2] for c in calls]; out = dict(calls=len(calls), scam_calls=sum(y), threshold=threshold)
