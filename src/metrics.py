@@ -30,5 +30,13 @@ def pick_threshold(rows, scores, max_false_alarm=0.05):
     for r, s in zip(rows, scores):
         if not r["label"]:
             peak[r["call_id"]] = max(peak.get(r["call_id"], 0), float(s))
+    import math
+
+    if not 0 <= max_false_alarm <= 1:
+        raise ValueError("max_false_alarm must be between 0 and 1")
+    if not peak:
+        raise ValueError("calibration requires at least one negative call")
+    if max_false_alarm == 1:
+        return 0.0
     v = sorted(peak.values(), reverse=True)
-    return v[int(max_false_alarm * len(v))] + 1e-6
+    return math.nextafter(v[int(max_false_alarm * len(v))], math.inf)
